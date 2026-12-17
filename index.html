@@ -1,22 +1,27 @@
-# LinkSearch AI - 設定不要・全員共有AI検索エンジン
+# LinkSearch AI - Puter.js v2 搭載・Google風リスト検索エンジン
 
 <!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LinkSearch AI</title>
+  <title>LinkSearch AI (Puter.js v2)</title>
+  <!-- Puter.js v2 SDK -->
+  <script src="https://js.puter.com/v2/"></script>
   <style>
     :root {
       --bg-main: #0f172a;
       --bg-surface: #1e293b;
+      --bg-card: #162032;
       --bg-input: #0f172a;
       --border: #334155;
       --text-main: #f8fafc;
       --text-muted: #94a3b8;
+      --link-blue: #60a5fa;
+      --link-hover: #93c5fd;
+      --url-green: #34d399;
       --accent-blue: #3b82f6;
       --accent-cyan: #06b6d4;
-      --accent-green: #10b981;
       --danger: #ef4444;
     }
 
@@ -41,7 +46,11 @@
       align-items: center;
       padding: 0.85rem 1.5rem;
       border-bottom: 1px solid var(--border);
-      background-color: rgba(15, 23, 42, 0.9);
+      background-color: rgba(15, 23, 42, 0.92);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(8px);
     }
 
     .nav-left {
@@ -59,13 +68,13 @@
     }
 
     .sync-badge {
-      font-size: 0.75rem;
+      font-size: 0.72rem;
       font-weight: 600;
       padding: 0.25rem 0.65rem;
       border-radius: 999px;
-      background-color: rgba(16, 185, 129, 0.15);
-      color: var(--accent-green);
-      border: 1px solid rgba(16, 185, 129, 0.3);
+      background-color: rgba(56, 189, 248, 0.12);
+      color: var(--accent-cyan);
+      border: 1px solid rgba(56, 189, 248, 0.3);
     }
 
     .btn {
@@ -97,15 +106,21 @@
 
     main {
       flex: 1;
-      max-width: 760px;
+      max-width: 780px;
       width: 100%;
       margin: 0 auto;
-      padding: 3rem 1.25rem;
+      padding: 2.5rem 1.25rem 4rem;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 2rem;
+      transition: justify-content 0.3s ease;
+    }
+
+    main.has-searched {
+      justify-content: flex-start;
+      padding-top: 2rem;
     }
 
     .hero-search {
@@ -114,18 +129,18 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 1.25rem;
+      gap: 1.15rem;
     }
 
     .hero-title {
-      font-size: clamp(2.4rem, 6vw, 3.5rem);
+      font-size: clamp(2.3rem, 6vw, 3.4rem);
       font-weight: 900;
       letter-spacing: -0.03em;
     }
 
     .search-box-wrapper {
       width: 100%;
-      max-width: 660px;
+      max-width: 680px;
       display: flex;
       align-items: center;
       background-color: var(--bg-surface);
@@ -153,7 +168,7 @@
     .search-btn {
       border: none;
       border-radius: 999px;
-      padding: 0.6rem 1.25rem;
+      padding: 0.6rem 1.35rem;
       font-size: 0.9rem;
       font-weight: 700;
       cursor: pointer;
@@ -167,43 +182,95 @@
       cursor: not-allowed;
     }
 
-    /* AI検索結果エリア */
-    .ai-overview {
+    /* 検索結果リストエリア（検索実行後のみ表示） */
+    .results-section {
       display: none;
       width: 100%;
-      background: linear-gradient(145deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.98));
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      border-radius: 1rem;
-      padding: 1.5rem;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+      flex-direction: column;
+      gap: 1rem;
       animation: fadeIn 0.25s ease;
     }
 
-    .ai-overview.visible {
-      display: block;
+    .results-section.visible {
+      display: flex;
     }
 
-    .ai-overview-header {
+    .results-meta {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      padding-bottom: 0.4rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .result-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 0.85rem;
+      padding: 1.15rem 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      transition: border-color 0.2s, transform 0.15s;
+    }
+
+    .result-card:hover {
+      border-color: var(--accent-blue);
+      transform: translateY(-1px);
+    }
+
+    .result-url-row {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      margin-bottom: 0.85rem;
-      font-size: 0.85rem;
+      gap: 0.5rem;
+      font-size: 0.8rem;
+      color: var(--url-green);
+      word-break: break-all;
+    }
+
+    .result-title {
+      font-size: 1.15rem;
       font-weight: 700;
-      color: var(--accent-cyan);
+      color: var(--link-blue);
+      text-decoration: none;
+      line-height: 1.35;
+      width: fit-content;
     }
 
-    .ai-overview-body {
-      font-size: 0.98rem;
-      line-height: 1.7;
-      color: var(--text-main);
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-
-    .ai-overview-body a {
-      color: #38bdf8;
+    .result-title:hover {
+      color: var(--link-hover);
       text-decoration: underline;
+    }
+
+    .result-desc {
+      font-size: 0.92rem;
+      color: #cbd5e1;
+      line-height: 1.6;
+      margin-top: 0.15rem;
+    }
+
+    .result-reason {
+      margin-top: 0.45rem;
+      font-size: 0.8rem;
+      color: var(--accent-cyan);
+      background: rgba(6, 182, 212, 0.1);
+      border: 1px solid rgba(6, 182, 212, 0.25);
+      padding: 0.35rem 0.65rem;
+      border-radius: 0.4rem;
+      width: fit-content;
+    }
+
+    .empty-result-card {
+      background-color: var(--bg-surface);
+      border: 1px dashed var(--border);
+      border-radius: 0.85rem;
+      padding: 2rem 1.5rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      line-height: 1.6;
     }
 
     /* 投稿モーダル */
@@ -334,14 +401,14 @@
   <nav>
     <div class="nav-left">
       <span class="logo-gradient">LinkSearch AI</span>
-      <span class="sync-badge" id="sync-status">共有DB自動接続済み</span>
+      <span class="sync-badge">Puter.js v2 共有DB</span>
     </div>
     <div>
       <button class="btn btn-primary" onclick="openPostModal()">＋ Webサイトを投稿</button>
     </div>
   </nav>
 
-  <main>
+  <main id="main-container">
     <section class="hero-search">
       <h1 class="hero-title"><span class="logo-gradient">LinkSearch</span></h1>
 
@@ -350,41 +417,42 @@
           type="text"
           id="search-query"
           class="search-input"
-          placeholder="探したいサイトや質問を入力..."
+          placeholder="探したいサイトやキーワードを入力..."
           onkeydown="if(event.key==='Enter') runAISearch()"
         >
-        <button class="search-btn" id="ai-search-btn" onclick="runAISearch()">✨ 検索</button>
+        <button class="search-btn" id="ai-search-btn" onclick="runAISearch()">🔍 AI検索</button>
       </div>
     </section>
 
-    <!-- AI検索結果のみを表示 -->
-    <section class="ai-overview" id="ai-overview-box">
-      <div class="ai-overview-header">
-        <span>✨ AI検索結果（全員共有データベースから抽出）</span>
+    <!-- 探した結果のリストのみを表示（初期状態では非表示） -->
+    <section class="results-section" id="results-section">
+      <div class="results-meta">
+        <span id="results-status-text">検索結果</span>
+        <span id="results-model-badge">Model: gpt-4.1 / claude-sonnet-4</span>
       </div>
-      <div class="ai-overview-body" id="ai-overview-content"></div>
+      <div id="results-list" style="display: flex; flex-direction: column; gap: 0.95rem;"></div>
     </section>
   </main>
 
-  <!-- 新規サイト投稿モーダル（削除機能なし・AI安全審査＆自動共有保存） -->
+  <!-- 新規サイト投稿モーダル（削除ボタンなし・AI安全審査＆自動保存） -->
   <div class="modal-backdrop" id="post-modal">
     <div class="modal">
-      <h2>🌐 全員共有データベースにWebサイトを追加</h2>
-      <p class="modal-note">※設定不要でそのまま全員の共有データに自動保存されます。投稿時にAIが安全性を自動審査し、危険・スパム・悪質と判断されたサイトは自動的に拒否・削除されます。</p>
+      <h2>🌐 Webサイトを共有データベースに追加</h2>
+      <p class="modal-note">※Puter.jsのクラウドKV＆共有DBへ自動保存されます。投稿時にAIが安全性を自動審査し、危険・スパム・悪質と判断されたサイトは自動的に拒否・破棄されます。</p>
 
       <div class="form-group">
         <label>Webのタイトル<span class="required-mark">*必須</span></label>
-        <input type="text" id="post-title" placeholder="例：GitHub" required>
+        <input type="text" id="post-title" placeholder="例：Puter.js 公式ドキュメント" required>
       </div>
 
       <div class="form-group">
         <label>WebのURL<span class="required-mark">*必須</span></label>
-        <input type="url" id="post-url" placeholder="https://example.com" required>
+        <input type="url" id="post-url" placeholder="https://docs.puter.com" required>
       </div>
 
       <div class="form-group">
         <label>Webの説明<span class="required-mark">*必須</span></label>
-        <textarea id="post-desc" rows="4" placeholder="どんなサイトか説明を入力してください" required></textarea>
+        <textarea id="post-desc" rows="4" placeholder="どんなサイトか詳しく説明を入力してください" required></textarea>
       </div>
 
       <div class="modal-actions">
@@ -398,30 +466,77 @@
 
   <script>
     // =========================================================================
-    // 設定不要：認証なしで誰でも読み書きできる共有JSONストレージ＆Groq API
+    // Puter.js v2 構成：大容量データ対応プリフィルタ ＋ 高性能モデルランキング検索
     // =========================================================================
-    const GROQ_API_KEY = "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";
-    const GROQ_MODEL = "openai/gpt-oss-120b";
+    const AI_MODEL_PRIMARY = "gpt-4.1";          // 長文コンテキスト＆高精度JSON構造化対応モデル
+    const AI_MODEL_FALLBACK = "claude-sonnet-4"; // フォールバック用高性能モデル
 
-    // 全員共有用のクラウドJSONエンドポイント（初期ID固定・設定不要）
+    // 共有クラウドJSON（全員と即時共有） ＋ Puter KV（大容量分散保存）
     const SHARED_BLOB_API = "https://jsonblob.com/api/jsonBlob/0195a8f2-7c4b-7d1e-9a23-8f4e2b1c6d90";
-    const LOCAL_BACKUP_KEY = "linksearch_shared_backup_v2";
+    const PUTER_KV_PREFIX = "linksearch_site:";
+    const LOCAL_BACKUP_KEY = "linksearch_puter_backup_v3";
 
     const DEFAULT_SITES = [
       {
-        title: "GitHub",
-        url: "https://github.com/",
-        description: "コードやWebサイトをホスティング・共有できる開発プラットフォーム。"
+        id: "default-1",
+        title: "Puter.js 公式ドキュメント",
+        url: "https://docs.puter.com/",
+        description: "サーバーレスでAI・クラウドストレージ・KVデータベース・認証機能をフロントエンドだけで実装できるPuter.jsの公式リファレンス。"
       },
       {
+        title: "GitHub",
+        id: "default-2",
+        url: "https://github.com/",
+        description: "世界中のソースコードやWebサイトをホスティング・共有・共同開発できるプラットフォーム。"
+      },
+      {
+        id: "default-3",
         title: "Google Apps Script 公式ドキュメント",
         url: "https://developers.google.com/apps-script",
-        description: "GoogleサービスをJavaScriptで自動化するための公式リファレンス。"
+        description: "スプレッドシート、Gmail、ドライブなどのGoogleサービスをJavaScriptで自動化するための開発者向けガイド。"
       }
     ];
 
-    // 1. 共有クラウドストレージから最新リストを取得（設定不要・自動作成対応）
-    async function fetchSharedSites() {
+    // Puter.js チャット呼び出しラッパー（自動フォールバック付き）
+    async function askPuterAI(messages, options = {}) {
+      const models = [AI_MODEL_PRIMARY, AI_MODEL_FALLBACK, "gpt-4o"];
+      let lastErr = null;
+      for (const model of models) {
+        try {
+          const resp = await puter.ai.chat(messages, { model, ...options });
+          const text = typeof resp === "string"
+            ? resp
+            : (resp?.message?.content ?? resp?.toString?.() ?? "");
+          if (text && text.trim()) {
+            return { text: text.trim(), model };
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr || new Error("Puter AIからの応答取得に失敗しました");
+    }
+
+    // URLをキーに既存データを消さずに統合（削除禁止）
+    function mergeUniqueSites(list) {
+      const map = new Map();
+      list.forEach((item, idx) => {
+        if (item && item.url && item.title) {
+          const normalizedUrl = item.url.trim();
+          const existing = map.get(normalizedUrl);
+          map.set(normalizedUrl, {
+            id: item.id || existing?.id || `site_${idx}_${normalizedUrl.length}`,
+            title: item.title.trim(),
+            url: normalizedUrl,
+            description: (item.description || "").trim()
+          });
+        }
+      });
+      return Array.from(map.values());
+    }
+
+    // 全員共有クラウド ＋ Puter KV ＋ ローカルバックアップから全件ロード
+    async function fetchAllSites() {
       let localSites = [];
       try {
         localSites = JSON.parse(localStorage.getItem(LOCAL_BACKUP_KEY) || "[]");
@@ -429,41 +544,68 @@
         localSites = [];
       }
 
+      // 1. Puter KV にサインイン済みの場合は大容量KVからも取得
+      let kvSites = [];
+      try {
+        if (window.puter && puter.auth?.isSignedIn?.()) {
+          const kvItems = await puter.kv.list({ pattern: `${PUTER_KV_PREFIX}*`, returnValues: true });
+          if (Array.isArray(kvItems)) {
+            kvSites = kvItems.map(entry => entry.value).filter(Boolean);
+          }
+        }
+      } catch (e) {
+        // 未ログイン時はスキップ
+      }
+
+      // 2. 全員共有クラウドJSONを取得
+      let cloudSites = [];
       try {
         const res = await fetch(SHARED_BLOB_API, {
           method: "GET",
           headers: { "Accept": "application/json" },
           cache: "no-store"
         });
-
         if (res.ok) {
           const data = await res.json();
-          const remoteSites = Array.isArray(data.sites) ? data.sites : [];
-          // ローカルバックアップとクラウドデータを統合（重複排除・削除なし）
-          const merged = mergeUniqueSites([...DEFAULT_SITES, ...remoteSites, ...localSites]);
-          localStorage.setItem(LOCAL_BACKUP_KEY, JSON.stringify(merged));
-          return merged;
+          cloudSites = Array.isArray(data.sites) ? data.sites : [];
         }
-      } catch (err) {
-        // 通信制限環境でも止まらないようにローカル統合リストへフォールバック
+      } catch (e) {
+        // 通信制限時はバックアップへフォールバック
       }
 
-      return mergeUniqueSites([...DEFAULT_SITES, ...localSites]);
+      const merged = mergeUniqueSites([...DEFAULT_SITES, ...cloudSites, ...kvSites, ...localSites]);
+      localStorage.setItem(LOCAL_BACKUP_KEY, JSON.stringify(merged));
+      return merged;
     }
 
-    // URLをキーにして既存データを消さずに統合する関数
-    function mergeUniqueSites(list) {
-      const map = new Map();
-      list.forEach(item => {
-        if (item && item.url && item.title) {
-          map.set(item.url, item);
+    // 大量データ対応：検索クエリに関連度の高い上位候補を高速プリフィルタリング（最大150件に絞ってAIの精度と速度を最大化）
+    function prefilterForLargeDataset(sites, query, maxCandidates = 150) {
+      if (sites.length <= maxCandidates) return sites;
+
+      const tokens = query
+        .toLowerCase()
+        .split(/[\s　,、。・/]+/)
+        .filter(t => t.length > 0);
+
+      if (tokens.length === 0) return sites.slice(-maxCandidates);
+
+      const scored = sites.map((site, idx) => {
+        const hay = `${site.title} ${site.url} ${site.description}`.toLowerCase();
+        let score = 0;
+        for (const tk of tokens) {
+          if (site.title.toLowerCase().includes(tk)) score += 5;
+          if (site.description.toLowerCase().includes(tk)) score += 3;
+          if (site.url.toLowerCase().includes(tk)) score += 2;
         }
+        return { site, score, idx };
       });
-      return Array.from(map.values());
+
+      scored.sort((a, b) => b.score - a.score || b.idx - a.idx);
+      return scored.slice(0, maxCandidates).map(item => item.site);
     }
 
-    // 2. AIによる安全性審査（危ないサイト・フィッシング・スパム・違法サイトを自動排除）
-    async function checkSafetyWithAI(title, url, description) {
+    // 投稿時のAI安全性審査（Puter.js v2 AI使用・危ないサイトは即拒否）
+    async function checkSafetyWithPuterAI(title, url, description) {
       const judgePrompt =
         "あなたはWeb検索エンジンのセキュリティ審査AIです。ユーザーが登録しようとしている以下のWebサイト情報が安全かどうか厳格に判定してください。\n" +
         "【危険・拒否すべき基準】\n" +
@@ -474,39 +616,19 @@
         "判定結果は必ず以下のJSON形式のみで返してください。余計な文章は一切不要です。\n" +
         '{"safe": true または false, "reason": "危険と判断した理由（安全な場合は空文字）"}';
 
-      const userSubmission = `タイトル: ${title}\nURL: ${url}\n説明: ${description}`;
+      const { text } = await askPuterAI([
+        { role: "system", content: judgePrompt },
+        { role: "user", content: `タイトル: ${title}\nURL: ${url}\n説明: ${description}` }
+      ], { temperature: 0.1 });
 
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer " + GROQ_API_KEY
-        },
-        body: JSON.stringify({
-          model: GROQ_MODEL,
-          messages: [
-            { role: "system", content: judgePrompt },
-            { role: "user", content: userSubmission }
-          ],
-          temperature: 0.1,
-          max_tokens: 200
-        })
-      });
-
-      const data = await res.json();
-      if (!data.choices || data.choices.length === 0) {
-        throw new Error("AI安全審査の応答取得に失敗しました");
-      }
-
-      const rawText = data.choices[0].message.content.trim();
-      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
       if (!jsonMatch) {
-        return { safe: false, reason: "AI審査の判定フォーマットエラーのため安全側に倒してブロックしました。" };
+        return { safe: false, reason: "AI審査の応答解析に失敗したため安全のためブロックしました。" };
       }
       return JSON.parse(jsonMatch[0]);
     }
 
-    // 3. 新規投稿の審査＆共有クラウドへの自動保存（設定不要・人間による削除機能なし）
+    // 新規サイト投稿＆自動保存（削除機能なし）
     async function submitNewSite() {
       const title = document.getElementById("post-title").value.trim();
       const url = document.getElementById("post-url").value.trim();
@@ -534,26 +656,39 @@
 
       const btn = document.getElementById("submit-post-btn");
       btn.disabled = true;
-      btn.textContent = "🛡️ AI安全審査中...";
+      btn.textContent = "🛡️ Puter AIで安全審査中...";
 
       try {
-        // ステップA: AIが危ないサイトか審査（危なければ即破棄）
-        const verdict = await checkSafetyWithAI(title, url, description);
+        // 1. AI安全性審査（危険なら保存せず破棄）
+        const verdict = await checkSafetyWithPuterAI(title, url, description);
         if (!verdict.safe) {
-          showToast(`🚫 AI審査により拒否・破棄されました: ${verdict.reason || "危険なコンテンツの可能性があります"}`);
+          showToast(`🚫 AI審査により拒否・破棄されました: ${verdict.reason || "危険なサイトの可能性があります"}`);
           return;
         }
 
-        btn.textContent = "💾 全員共有DBへ自動保存中...";
+        btn.textContent = "💾 共有DBへ自動保存中...";
 
-        // ステップB: 最新の共有リストを取得して追記マージ
-        const currentSites = await fetchSharedSites();
-        const updatedSites = mergeUniqueSites([...currentSites, { title, url, description }]);
+        const newSite = {
+          id: "site_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+          title,
+          url,
+          description
+        };
 
-        // ローカルバックアップを即更新
+        // 2. Puter KV にも1件ごとのキーで大容量保存（キー単位保存なので数万件でも高速）
+        try {
+          if (window.puter && puter.auth?.isSignedIn?.()) {
+            await puter.kv.set(`${PUTER_KV_PREFIX}${newSite.id}`, newSite);
+          }
+        } catch (e) {
+          // 未ログイン時はスキップ
+        }
+
+        // 3. 全員共有クラウドJSON＆ローカルバックアップへ追記保存
+        const currentSites = await fetchAllSites();
+        const updatedSites = mergeUniqueSites([...currentSites, newSite]);
         localStorage.setItem(LOCAL_BACKUP_KEY, JSON.stringify(updatedSites));
 
-        // 共有クラウドJSONへ自動PUT保存（設定不要）
         let cloudSaved = false;
         try {
           const putRes = await fetch(SHARED_BLOB_API, {
@@ -580,14 +715,14 @@
           showToast("✅ AI審査を通過し、自動保存しました！（すぐに検索できます）");
         }
       } catch (err) {
-        showToast("❌ エラー: " + err.message);
+        showToast("❌ エラー: " + (err?.message || String(err)));
       } finally {
         btn.disabled = false;
         btn.textContent = "AI審査して自動保存";
       }
     }
 
-    // 4. 全員共有データベースの中からAI検索を実行（危険なサイトは自動除外）
+    // Puter.js v2 AI検索：テキスト雑談ではなく「探した結果のリスト（JSON配列）」を返してGoogle風カードで描画
     async function runAISearch() {
       const query = document.getElementById("search-query").value.trim();
       if (!query) {
@@ -595,59 +730,109 @@
         return;
       }
 
+      const mainEl = document.getElementById("main-container");
       const btn = document.getElementById("ai-search-btn");
-      const overviewBox = document.getElementById("ai-overview-box");
-      const overviewContent = document.getElementById("ai-overview-content");
+      const resultsSection = document.getElementById("results-section");
+      const resultsList = document.getElementById("results-list");
+      const statusText = document.getElementById("results-status-text");
+      const modelBadge = document.getElementById("results-model-badge");
 
+      mainEl.classList.add("has-searched");
+      resultsSection.classList.add("visible");
       btn.disabled = true;
       btn.textContent = "検索中...";
-      overviewBox.classList.add("visible");
-      overviewContent.textContent = "全員共有データベースを読み込み、AIが検索しています...";
+      statusText.textContent = "全員共有データベースを検索中...";
+      resultsList.innerHTML = `<div class="empty-result-card">🔍 Puter AIがデータベースから関連サイトを抽出・ランキングしています...</div>`;
 
       try {
-        const sitesList = await fetchSharedSites();
+        const allSites = await fetchAllSites();
+        // 大量データでもトークン溢れしないよう上位候補を抽出
+        const candidates = prefilterForLargeDataset(allSites, query, 150);
 
-        const catalog = sitesList.map((s, i) =>
-          `${i + 1}. タイトル: ${s.title} | URL: ${s.url} | 説明: ${s.description}`
-        ).join("\n");
+        const compactCatalog = candidates.map((s, idx) => ({
+          idx,
+          title: s.title,
+          url: s.url,
+          description: s.description
+        }));
 
         const systemPrompt =
-          "あなたは全員共有型のWeb検索エンジン『LinkSearch AI』です。" +
-          "ユーザーの検索ワードに対して、以下の【全員共有Webサイト一覧】の中から該当する安全なサイトを見つけ出し、タイトル・URL・おすすめ理由を日本語でわかりやすく提示してください。" +
-          "万が一、一覧の中にフィッシング詐欺・マルウェア・違法・アダルト等の危険なサイトが含まれていた場合は、ユーザーには絶対に紹介せず除外してください。" +
-          "該当するサイトがない場合は、その旨を簡潔に伝えてください。\n\n" +
-          "【全員共有Webサイト一覧】\n" + catalog;
+          "あなたはWeb検索エンジン『LinkSearch AI』の検索ランキングエンジンです。\n" +
+          "ユーザーの検索クエリに対して、提供された【候補サイト一覧】の中から関連性の高い安全なサイトを関連度順に最大20件選び出してください。\n" +
+          "【重要ルール】\n" +
+          "・会話文や挨拶などのテキスト返答は一切禁止です。\n" +
+          "・フィッシング詐欺、マルウェア、違法、アダルト、スパム等の危険なサイトが含まれていた場合は必ず除外してください。\n" +
+          "・出力は必ず以下のJSON配列形式のみを返してください。該当なしの場合は空配列 [] のみを返してください。\n" +
+          '[{"idx": 候補のidx番号, "reason": "検索ワードに一致する簡潔な理由（25文字以内）"}]';
 
-        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + GROQ_API_KEY
-          },
-          body: JSON.stringify({
-            model: GROQ_MODEL,
-            messages: [
-              { role: "system", content: systemPrompt },
-              { role: "user", content: query }
-            ],
-            temperature: 0.4,
-            max_tokens: 800
-          })
-        });
+        const { text, model } = await askPuterAI([
+          { role: "system", content: systemPrompt },
+          {
+            role: "user",
+            content: `検索クエリ: ${query}\n\n【候補サイト一覧】\n${JSON.stringify(compactCatalog)}`
+          }
+        ], { temperature: 0.2 });
 
-        const data = await res.json();
-        if (data.choices && data.choices.length > 0) {
-          const answer = data.choices[0].message.content.trim();
-          overviewContent.innerHTML = linkifyAndEscape(`AI:(${answer})`);
-        } else {
-          overviewContent.textContent = "検索エラー: " + (data.error ? data.error.message : "応答を取得できませんでした");
+        modelBadge.textContent = `AI Model: ${model}`;
+
+        const arrayMatch = text.match(/\[[\s\S]*\]/);
+        let matchedItems = [];
+        if (arrayMatch) {
+          const parsedArray = JSON.parse(arrayMatch[0]);
+          if (Array.isArray(parsedArray)) {
+            matchedItems = parsedArray
+              .map(entry => {
+                const site = candidates[entry.idx];
+                if (!site) return null;
+                return {
+                  ...site,
+                  reason: typeof entry.reason === "string" ? entry.reason : ""
+                };
+              })
+              .filter(Boolean);
+          }
         }
+
+        renderSearchResultsList(matchedItems, query, allSites.length);
       } catch (err) {
-        overviewContent.textContent = "通信エラー: " + err.message;
+        statusText.textContent = "検索エラー";
+        resultsList.innerHTML = `<div class="empty-result-card">❌ 検索中にエラーが発生しました: ${escapeHTML(err?.message || String(err))}</div>`;
       } finally {
         btn.disabled = false;
-        btn.textContent = "✨ 検索";
+        btn.textContent = "🔍 AI検索";
       }
+    }
+
+    // 探した結果をGoogle風の検索結果リストとして描画
+    function renderSearchResultsList(items, query, totalCount) {
+      const resultsList = document.getElementById("results-list");
+      const statusText = document.getElementById("results-status-text");
+
+      statusText.textContent = `「${query}」の検索結果：${items.length} 件（全 ${totalCount} 件の共有DBから抽出）`;
+
+      if (items.length === 0) {
+        resultsList.innerHTML = `
+          <div class="empty-result-card">
+            「${escapeHTML(query)}」に一致する安全なサイトは見つかりませんでした。<br>
+            右上の「＋ Webサイトを投稿」から新しいサイトを登録できます。
+          </div>
+        `;
+        return;
+      }
+
+      resultsList.innerHTML = items.map(item => `
+        <article class="result-card">
+          <div class="result-url-row">
+            <span>🌐</span>
+            <span>${escapeHTML(item.url)}</span>
+          </div>
+          <a class="result-title" href="${escapeAttr(item.url)}" target="_blank" rel="noopener noreferrer">
+            ${escapeHTML(item.title)}
+          </a>
+          <p class="result-desc">${escapeHTML(item.description)}</p>
+          ${item.reason ? `<div class="result-reason">✨ 一致ポイント: ${escapeHTML(item.reason)}</div>` : ""}
+        </article>
+      `).join("");
     }
 
     function openPostModal() {
@@ -665,13 +850,18 @@
       setTimeout(() => toast.classList.remove("show"), 4000);
     }
 
-    function linkifyAndEscape(text) {
-      const escaped = String(text)
+    function escapeHTML(str) {
+      return String(str ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
-      return escaped.replace(/(https?:\/\/[^\s<>"'）)]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+    }
+
+    function escapeAttr(str) {
+      return String(str ?? "")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
   </script>
 </body>
