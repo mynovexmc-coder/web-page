@@ -51,6 +51,8 @@
       top: 0;
       z-index: 20;
       backdrop-filter: blur(8px);
+      gap: 0.75rem;
+      flex-wrap: wrap;
     }
 
     .nav-left {
@@ -59,6 +61,12 @@
       gap: 0.75rem;
       font-weight: 800;
       font-size: 1.2rem;
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
     }
 
     .logo-gradient {
@@ -86,7 +94,15 @@
       border: 1px solid var(--border);
       background-color: var(--bg-surface);
       color: var(--text-main);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
       transition: all 0.2s;
+    }
+
+    .btn:hover {
+      border-color: var(--accent-cyan);
     }
 
     .btn-primary {
@@ -203,6 +219,8 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
     }
 
     .result-card {
@@ -401,9 +419,17 @@
   <nav>
     <div class="nav-left">
       <span class="logo-gradient">LinkSearch AI</span>
-      <span class="sync-badge">Puter.js v2 共有DB</span>
+      <span class="sync-badge" id="db-count-badge">共有DB同期中...</span>
     </div>
-    <div>
+    <div class="nav-right">
+      <a
+        id="edit-db-link"
+        class="btn"
+        href="https://jsonblob.com/0195a8f2-7c4b-7d1e-9a23-8f4e2b1c6d90"
+        target="_blank"
+        rel="noopener noreferrer"
+        title="保存データ(JSON)を直接確認・編集するURLを開きます"
+      >📝 保存データ編集URL</a>
       <button class="btn btn-primary" onclick="openPostModal()">＋ Webサイトを投稿</button>
     </div>
   </nav>
@@ -442,12 +468,12 @@
 
       <div class="form-group">
         <label>Webのタイトル<span class="required-mark">*必須</span></label>
-        <input type="text" id="post-title" placeholder="例：Puter.js 公式ドキュメント" required>
+        <input type="text" id="post-title" placeholder="例：便利なWebツール" required>
       </div>
 
       <div class="form-group">
         <label>WebのURL<span class="required-mark">*必須</span></label>
-        <input type="url" id="post-url" placeholder="https://docs.puter.com" required>
+        <input type="url" id="post-url" placeholder="https://example.com" required>
       </div>
 
       <div class="form-group">
@@ -466,35 +492,25 @@
 
   <script>
     // =========================================================================
-    // Puter.js v2 構成：大容量データ対応プリフィルタ ＋ 高性能モデルランキング検索
+    // Puter.js v2 構成：初期データなし・旧保存キー自動復元・編集URL対応
     // =========================================================================
-    const AI_MODEL_PRIMARY = "gpt-4.1";          // 長文コンテキスト＆高精度JSON構造化対応モデル
-    const AI_MODEL_FALLBACK = "claude-sonnet-4"; // フォールバック用高性能モデル
+    const AI_MODEL_PRIMARY = "gpt-4.1";
+    const AI_MODEL_FALLBACK = "claude-sonnet-4";
 
-    // 共有クラウドJSON（全員と即時共有） ＋ Puter KV（大容量分散保存）
-    const SHARED_BLOB_API = "https://jsonblob.com/api/jsonBlob/0195a8f2-7c4b-7d1e-9a23-8f4e2b1c6d90";
+    // 全員共有用のクラウドJSONエンドポイント（ブラウザ編集URL: https://jsonblob.com/0195a8f2-7c4b-7d1e-9a23-8f4e2b1c6d90 ）
+    const SHARED_BLOB_ID = "0195a8f2-7c4b-7d1e-9a23-8f4e2b1c6d90";
+    const SHARED_BLOB_API = `https://jsonblob.com/api/jsonBlob/${SHARED_BLOB_ID}`;
+    const SHARED_BLOB_EDITOR_URL = `https://jsonblob.com/${SHARED_BLOB_ID}`;
+
     const PUTER_KV_PREFIX = "linksearch_site:";
     const LOCAL_BACKUP_KEY = "linksearch_puter_backup_v3";
 
-    const DEFAULT_SITES = [
-      {
-        id: "default-1",
-        title: "Puter.js 公式ドキュメント",
-        url: "https://docs.puter.com/",
-        description: "サーバーレスでAI・クラウドストレージ・KVデータベース・認証機能をフロントエンドだけで実装できるPuter.jsの公式リファレンス。"
-      },
-      {
-        title: "GitHub",
-        id: "default-2",
-        url: "https://github.com/",
-        description: "世界中のソースコードやWebサイトをホスティング・共有・共同開発できるプラットフォーム。"
-      },
-      {
-        id: "default-3",
-        title: "Google Apps Script 公式ドキュメント",
-        url: "https://developers.google.com/apps-script",
-        description: "スプレッドシート、Gmail、ドライブなどのGoogleサービスをJavaScriptで自動化するための開発者向けガイド。"
-      }
+    // 過去のバージョンで保存していたローカルストレージキーも自動救出する
+    const LEGACY_BACKUP_KEYS = [
+      "linksearch_shared_backup_v2",
+      "linksearch_shared_backup_v1",
+      "linksearch_sites_v1",
+      "linksearch_sites"
     ];
 
     // Puter.js チャット呼び出しラッパー（自動フォールバック付き）
@@ -535,7 +551,24 @@
       return Array.from(map.values());
     }
 
-    // 全員共有クラウド ＋ Puter KV ＋ ローカルバックアップから全件ロード
+    // 過去のローカル保存キーからデータを回収
+    function recoverLegacyLocalSites() {
+      let recovered = [];
+      for (const key of LEGACY_BACKUP_KEYS) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) continue;
+          const parsed = JSON.parse(raw);
+          const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.sites) ? parsed.sites : []);
+          recovered = recovered.concat(arr);
+        } catch (e) {
+          // 破損データは無視
+        }
+      }
+      return recovered;
+    }
+
+    // 全員共有クラウド ＋ Puter KV ＋ ローカルバックアップ（旧キー含む）から全件ロード
     async function fetchAllSites() {
       let localSites = [];
       try {
@@ -543,6 +576,7 @@
       } catch (e) {
         localSites = [];
       }
+      const legacySites = recoverLegacyLocalSites();
 
       // 1. Puter KV にサインイン済みの場合は大容量KVからも取得
       let kvSites = [];
@@ -573,12 +607,42 @@
         // 通信制限時はバックアップへフォールバック
       }
 
-      const merged = mergeUniqueSites([...DEFAULT_SITES, ...cloudSites, ...kvSites, ...localSites]);
+      // 初期データは一切入れず、ユーザー登録データのみを統合
+      const merged = mergeUniqueSites([...cloudSites, ...kvSites, ...localSites, ...legacySites]);
       localStorage.setItem(LOCAL_BACKUP_KEY, JSON.stringify(merged));
+
+      // 旧キーから救出したデータがあり、クラウド側に未反映なら自動同期して復元
+      if (merged.length > cloudSites.length && merged.length > 0) {
+        syncToCloudQuietly(merged);
+      }
+
+      updateDbBadge(merged.length);
       return merged;
     }
 
-    // 大量データ対応：検索クエリに関連度の高い上位候補を高速プリフィルタリング（最大150件に絞ってAIの精度と速度を最大化）
+    async function syncToCloudQuietly(sites) {
+      try {
+        await fetch(SHARED_BLOB_API, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          body: JSON.stringify({ sites })
+        });
+      } catch (e) {
+        // バックグラウンド同期失敗時は無視
+      }
+    }
+
+    function updateDbBadge(count) {
+      const badge = document.getElementById("db-count-badge");
+      if (badge) {
+        badge.textContent = `共有DB: ${count}件登録済み`;
+      }
+    }
+
+    // 大量データ対応：検索クエリに関連度の高い上位候補を高速プリフィルタリング
     function prefilterForLargeDataset(sites, query, maxCandidates = 150) {
       if (sites.length <= maxCandidates) return sites;
 
@@ -590,7 +654,6 @@
       if (tokens.length === 0) return sites.slice(-maxCandidates);
 
       const scored = sites.map((site, idx) => {
-        const hay = `${site.title} ${site.url} ${site.description}`.toLowerCase();
         let score = 0;
         for (const tk of tokens) {
           if (site.title.toLowerCase().includes(tk)) score += 5;
@@ -675,7 +738,7 @@
           description
         };
 
-        // 2. Puter KV にも1件ごとのキーで大容量保存（キー単位保存なので数万件でも高速）
+        // 2. Puter KV にも保存（サインイン済みの場合）
         try {
           if (window.puter && puter.auth?.isSignedIn?.()) {
             await puter.kv.set(`${PUTER_KV_PREFIX}${newSite.id}`, newSite);
@@ -688,6 +751,7 @@
         const currentSites = await fetchAllSites();
         const updatedSites = mergeUniqueSites([...currentSites, newSite]);
         localStorage.setItem(LOCAL_BACKUP_KEY, JSON.stringify(updatedSites));
+        updateDbBadge(updatedSites.length);
 
         let cloudSaved = false;
         try {
@@ -722,7 +786,7 @@
       }
     }
 
-    // Puter.js v2 AI検索：テキスト雑談ではなく「探した結果のリスト（JSON配列）」を返してGoogle風カードで描画
+    // Puter.js v2 AI検索：探した結果のリスト（JSON配列）を返してGoogle風カードで描画
     async function runAISearch() {
       const query = document.getElementById("search-query").value.trim();
       if (!query) {
@@ -746,7 +810,12 @@
 
       try {
         const allSites = await fetchAllSites();
-        // 大量データでもトークン溢れしないよう上位候補を抽出
+
+        if (allSites.length === 0) {
+          renderSearchResultsList([], query, 0);
+          return;
+        }
+
         const candidates = prefilterForLargeDataset(allSites, query, 150);
 
         const compactCatalog = candidates.map((s, idx) => ({
@@ -813,7 +882,7 @@
       if (items.length === 0) {
         resultsList.innerHTML = `
           <div class="empty-result-card">
-            「${escapeHTML(query)}」に一致する安全なサイトは見つかりませんでした。<br>
+            「${escapeHTML(query)}」に一致する安全なサイトは見つかりませんでした（現在登録数: ${totalCount}件）。<br>
             右上の「＋ Webサイトを投稿」から新しいサイトを登録できます。
           </div>
         `;
@@ -863,6 +932,12 @@
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
     }
+
+    // 起動時に旧データの自動引き継ぎ＆共有DBの件数同期を実行
+    window.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("edit-db-link").href = SHARED_BLOB_EDITOR_URL;
+      fetchAllSites();
+    });
   </script>
 </body>
 </html>
